@@ -1,0 +1,19 @@
+{
+  "description": "Longtail Scout \u2014 an AI agent that scouts Solana's long tail with CoinGecko data: predictive evidence first (walk-forward backtest vs a naive momentum price list), scored, safety-checked on-chain, live WebSocket prices, MCP server for other agents, zero-key demo.",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "longtail-scout",
+  "scripts": {
+    "agent": "node src/agent.mjs",
+    "agent:watch": "node src/agent.mjs --watch",
+    "backtest": "node scripts/backtest-run.mjs",
+    "snapshot": "node scripts/snapshot.mjs",
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "mcp": "node src/mcp-server.mjs"
+  },
+  "type": "module",
+  "version": "1.2.0"
+}

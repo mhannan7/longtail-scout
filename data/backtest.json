@@ -1,0 +1,122 @@
+{
+  "generatedAt": "2026-12-09T18:59:48.083Z",
+  "universe": 40,
+  "windowDays": 90,
+  "horizonDays": 7,
+  "buckets": {
+    "Scout": {
+      "n": 418,
+      "medianFwd7": -0.004953356040085177,
+      "meanFwd7": 0.027155289588795,
+      "positiveShare": 0.33014354066985646
+    },
+    "Watch": {
+      "n": 981,
+      "medianFwd7": -0.058154902938279074,
+      "meanFwd7": -0.04913288321747946,
+      "positiveShare": 0.2252803261977574
+    },
+    "Avoid": {
+      "n": 721,
+      "medianFwd7": -0.06623611386624062,
+      "meanFwd7": -0.061188256995766147,
+      "positiveShare": 0.21359223300970873
+    },
+    "Universe": {
+      "n": 2120,
+      "medianFwd7": -0.05418329699834412,
+      "meanFwd7": -0.03819112296329167,
+      "positiveShare": 0.2419811320754717
+    }
+  },
+  "scoutHitRate": 0.65311004784689,
+  "baseline": {
+    "name": "Naive 7d momentum (price-list ranking)",
+    "definition": "Top decile by 7-day return alone — what a plain sorted price list surfaces. Same days, same forward returns, same 0.5% basket cost as the Scout signal.",
+    "bucket": {
+      "n": 212,
+      "medianFwd7": -0.049638342133380586,
+      "meanFwd7": 0.047531830642028136,
+      "positiveShare": 0.2971698113207547
+    },
+    "hitRate": 0.4858490566037736,
+    "basket": {
+      "weeks": 8,
+      "totalReturn": -0.44676631927996713,
+      "maxDrawdown": -0.44676631927996713,
+      "costPerTurnover": 0.005
+    }
+  },
+  "basket": {
+    "weeks": 8,
+    "totalReturn": -0.4075150438726346,
+    "maxDrawdown": -0.4075150438726346,
+    "costPerTurnover": 0.005
+  },
+  "benchmark": {
+    "name": "SOL buy-and-hold",
+    "totalReturn": -0.48568531459535225,
+    "maxDrawdown": -0.48568531459535225
+  },
+  "equityCurve": [
+    {
+      "day": "2026-10-11",
+      "basket": 1,
+      "momentum": 1,
+      "sol": 1
+    },
+    {
+      "day": "2026-10-18",
+      "basket": 0.8666362555338327,
+      "momentum": 0.8867016363608189,
+      "sol": 0.9396520990242645
+    },
+    {
+      "day": "2026-10-25",
+      "basket": 0.8278234485976692,
+      "momentum": 0.8527186890688807,
+      "sol": 0.9296905143276345
+    },
+    {
+      "day": "2026-11-01",
+      "basket": 0.7795416144702233,
+      "momentum": 0.7954837077554531,
+      "sol": 0.8674161820624475
+    },
+    {
+      "day": "2026-11-08",
+      "basket": 0.7526871917713098,
+      "momentum": 0.7833704182276074,
+      "sol": 0.8154723362194748
+    },
+    {
+      "day": "2026-11-15",
+      "basket": 0.6938666953072031,
+      "momentum": 0.6896072726946989,
+      "sol": 0.6385517439540862
+    },
+    {
+      "day": "2026-11-22",
+      "basket": 0.6572606845044188,
+      "momentum": 0.6646160883976983,
+      "sol": 0.6382135273655227
+    },
+    {
+      "day": "2026-11-29",
+      "basket": 0.6720327165915108,
+      "momentum": 0.6610673074063296,
+      "sol": 0.6405316584144582
+    },
+    {
+      "day": "2026-12-06",
+      "basket": 0.5924849561273654,
+      "momentum": 0.5532336807200329,
+      "sol": 0.5143146854046478
+    }
+  ],
+  "caveats": [
+    "Backtest covers the price/volume sub-model; live Scout also requires onchain liquidity and safety gates, so live decisions are stricter.",
+    "Universe is today's listed long-tail tokens — tokens that died inside the window are missing (survivorship bias).",
+    "Daily bucket evaluations overlap; the basket rebalances weekly without overlap. Past signal performance does not guarantee future returns."
+  ]
+}

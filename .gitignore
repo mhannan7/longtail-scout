@@ -1,0 +1,9 @@
+.env
+node_modules/
+data/cache/
+data/state.json
+*.log
+.DS_Store
+
+# Demo video is uploaded separately (YouTube/Loom/X), not stored in git
+demo/
