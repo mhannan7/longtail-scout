@@ -44,6 +44,7 @@ function toToken(row) {
     devHoldingPct: null,
     mintAuthority: undefined,
     freezeAuthority: undefined,
+    token2022: null,
     isHoneypot: false,
     buyPressure: null,
     topPools: [],
@@ -140,6 +141,7 @@ export async function buildBoard({ enrichTop = 48, log = () => {} } = {}) {
     if (check) {
       t.mintAuthority = check.mintAuthority;
       t.freezeAuthority = check.freezeAuthority;
+      t.token2022 = check.token2022 ?? null;
       t.rpcSlot = check.slot;
       t.verified = true;
     }

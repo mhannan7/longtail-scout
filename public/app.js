@@ -17,8 +17,22 @@ const pctCell = (x) => `<span class="${x >= 0 ? "pos" : "neg"}">${fmtPct(x)}</sp
 function safetyBadge(t) {
   if (!t.verified) return `<span class="safe-na" title="On-chain safety not verified yet">unverified</span>`;
   const mint = t.mintAuthority === null, freeze = t.freezeAuthority === null;
-  if (mint && freeze) return `<span class="safe-ok" title="Mint + freeze authority revoked (Solana RPC)">✓ revoked</span>`;
+  const t22 = t.token2022;
+  const t22Bad = t22?.permanentDelegate || t22?.transferHook?.programId || t22?.transferFee?.basisPoints >= 1000;
+  if (t22Bad) return `<span class="safe-bad" title="Dangerous Token-2022 extension active (permanent delegate / transfer hook / transfer fee ≥10%)">⚠ Token-2022</span>`;
+  if (mint && freeze) return `<span class="safe-ok" title="Mint + freeze authority revoked (Solana RPC)${t22 ? "; Token-2022 extensions checked" : ""}">✓ revoked</span>`;
   return `<span class="safe-bad" title="An authority is still active">⚠ ${!mint ? "mint" : ""}${!mint && !freeze ? "+" : ""}${!freeze ? "freeze" : ""}</span>`;
+}
+
+function token2022Checklist(t) {
+  if (!t.verified) return `<li>? Token-2022 extensions — not checked yet (mint not RPC-verified)</li>`;
+  const x = t.token2022;
+  if (!x) return `<li>✓ Classic SPL mint — no Token-2022 extensions</li>`;
+  const fee = x.transferFee?.basisPoints;
+  return `
+      <li>${x.permanentDelegate ? "✗" : "✓"} Token-2022 permanent delegate ${x.permanentDelegate ? "ACTIVE — issuer can transfer or burn your tokens" : "not set"}</li>
+      <li>${x.transferHook?.programId ? "✗" : "✓"} Token-2022 transfer hook ${x.transferHook?.programId ? "ACTIVE — an issuer program can block your sells" : "not set"}</li>
+      <li>${fee > 0 ? "✗" : "✓"} Token-2022 transfer fee ${fee > 0 ? `${(fee / 100).toFixed(2)}% on every transfer` : "none"}</li>`;
 }
 
 function renderStats(board) {
@@ -120,6 +134,7 @@ function openDrawer(id) {
     <ul class="checklist">
       <li>${t.mintAuthority === null ? "✓" : "✗"} Mint authority ${t.mintAuthority === null ? "revoked" : "ACTIVE"}</li>
       <li>${t.freezeAuthority === null ? "✓" : "✗"} Freeze authority ${t.freezeAuthority === null ? "revoked" : "ACTIVE"}</li>
+      ${token2022Checklist(t)}
       <li>${t.isHoneypot ? "✗ Honeypot flag present" : "✓ No honeypot flag"}</li>
       <li>${t.devHoldingPct != null ? `Developer holds ${t.devHoldingPct.toFixed(1)}%` : "Developer holding unknown"}</li>
       ${t.holdersTop10Pct != null ? `<li>Top 10 wallets hold ${t.holdersTop10Pct.toFixed(0)}% of supply</li>` : ""}

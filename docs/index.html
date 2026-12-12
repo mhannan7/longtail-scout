@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Longtail Scout — live snapshot demo (zero-key)</title>
+<meta name="description" content="Longtail Scout: an AI agent that scouts Solana's long tail with CoinGecko data — and proves its signal beats a plain price list. Walk-forward backtest vs naive momentum, on-chain safety checks incl. Token-2022 extensions, MCP server. This page is a zero-key snapshot demo.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◎</text></svg>">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">◎</div>
+    <div>
+      <h1>Longtail Scout</h1>
+      <p class="tagline">An AI agent that scouts Solana's long tail — and proves its signal beats a plain price list before asking for your trust.</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="badge live-badge is-live" id="liveBadge"><span class="live-dot"></span><span id="liveText">SNAPSHOT DEMO</span></span>
+    <span class="badge" id="sourceBadge">loading…</span>
+    <a class="btn" href="https://github.com/mhannan7/longtail-scout" target="_blank" rel="noopener">GitHub repo</a>
+  </div>
+</header>
+<p class="attribution">Market &amp; onchain data by <strong>CoinGecko API</strong> · Solana authorities verified via Solana RPC · Scores &amp; decisions are computed by Longtail Scout, not CoinGecko.</p>
+<p class="zero-key" id="snapshotNote"><strong>Snapshot demo — zero-key, one click.</strong> Everything on this page renders from a bundled data snapshot (<span id="snapshotDate">…</span>); there is no server and no API key behind this page, so prices do not move. The full version (<code>npm start</code> in the repo) streams live prices from CoinGecko's WebSocket, re-checks Token-2022 extensions live on Solana RPC, watches wallets, and runs scheduled agent scans.</p>
+
+<section class="stats" id="stats"></section>
+
+<section class="card evidence-hero" id="evidenceHero">
+  <div class="card-head"><h2>Proof first: does the signal beat a price list?</h2><span class="badge">walk-forward · no look-ahead</span></div>
+  <p class="hero-lede">Most long-tail tools show you a sorted price list and call it insight. Longtail Scout publishes its own exam results first: the score is rebuilt from past data only, then raced against the honest competitor — naive 7-day momentum — on identical days, forward returns and costs. The full evidence, caveats included, is below the board; the verdict is here, before the picks.</p>
+  <div id="comparePanel"></div>
+</section>
+
+<section class="spotlight-wrap">
+  <div class="spot-head">
+    <h2>Top Scouts in this snapshot</h2>
+    <span class="hint">Highest Scout Scores with RPC-verified authorities at snapshot time.</span>
+  </div>
+  <div class="spot-grid" id="spotlight"></div>
+  <div class="changes-strip" id="changesStrip"></div>
+</section>
+
+<main class="layout">
+  <div class="col-main">
+    <section class="card">
+      <div class="card-head">
+        <h2>Opportunity board</h2>
+        <div class="filters">
+          <input id="search" type="search" placeholder="Search token…">
+          <select id="decisionFilter">
+            <option value="">All decisions</option>
+            <option value="Scout">Scout</option>
+            <option value="Watch">Watch</option>
+            <option value="Avoid">Avoid</option>
+          </select>
+          <label class="check"><input type="checkbox" id="verifiedOnly"> RPC-verified only</label>
+          <label class="check"><input type="checkbox" id="trendingOnly"> Trending pools</label>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="boardTable">
+          <thead>
+            <tr>
+              <th>#</th><th>Token</th><th>Price</th><th>24h</th><th>7d</th>
+              <th>Mkt cap</th><th>Liquidity</th><th>Turnover</th><th>Safety</th><th>Scout Score</th><th>Decision</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint">Click a row for the full breakdown: score components, on-chain safety checklist (mint/freeze authority + Token-2022 extensions), top pools and the agent's reasons.</p>
+    </section>
+
+    <section class="card" id="evidenceCard">
+      <div class="card-head"><h2>Evidence — full walk-forward backtest</h2><span class="badge" id="btBadge">…</span></div>
+      <div id="evidence"></div>
+    </section>
+  </div>
+
+  <aside class="col-side">
+    <section class="card">
+      <div class="card-head"><h2>Agent brief</h2><span class="badge" id="briefBadge">…</span></div>
+      <div id="brief" class="brief">Loading…</div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Wallet watch</h2></div>
+      <p class="hint">Wallet watch reads real balances on Solana and prices them live, so it runs in the full version (<code>npm start</code>) rather than on this static page. Paste any Solana wallet there and the agent flags holdings it rates Avoid.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Agent decision log</h2></div>
+      <div id="log" class="log">Loading…</div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Use this agent from your agent</h2></div>
+      <p class="hint">Longtail Scout ships an <strong>MCP server</strong> so other AI agents can call it as a tool: <code>scout_board</code>, <code>token_safety_check</code> (live Solana RPC re-verification of mint/freeze authority <em>and</em> Token-2022 permanent delegate / transfer hook / transfer fee), <code>backtest_evidence</code>, <code>wallet_watch</code>, <code>agent_brief</code>.</p>
+      <p class="hint">Run <code>npm run mcp</code> and point any MCP client at it — zero-key by default; an Analyst key unlocks live rebuilds and WebSocket streaming. Setup details in the <a href="https://github.com/mhannan7/longtail-scout" target="_blank" rel="noopener">README</a>.</p>
+    </section>
+  </aside>
+</main>
+
+<div id="drawer" class="drawer" hidden>
+  <button id="drawerClose" class="btn drawer-close">✕ Close</button>
+  <div id="drawerBody"></div>
+</div>
+
+<footer>
+  <p><strong>Data by CoinGecko API.</strong> Solana onchain data via CoinGecko onchain endpoints; mint/freeze authority and Token-2022 extensions verified independently through Solana RPC in the full version. Scout Scores, decisions and backtests are Longtail Scout's own analysis — not CoinGecko fields, and not financial advice. Long-tail tokens are high-risk; the Avoid gate exists for a reason.</p>
+  <p>Snapshot demo: data as of <span id="snapshotDateFooter">…</span>. Built for the Superteam × CoinGecko “Long Tail” hackathon (AI Agents track), December 2026. Source: <a href="https://github.com/mhannan7/longtail-scout" target="_blank" rel="noopener">github.com/mhannan7/longtail-scout</a></p>
+</footer>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

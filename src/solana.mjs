@@ -8,7 +8,7 @@
 
 const RPC_URL = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 
 let rpcId = 0;
 
@@ -27,9 +27,60 @@ async function rpc(method, params) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
+ * Parse the dangerous Token-2022 extensions out of a jsonParsed mint info.
+ *
+ * Token-2022 mints carry an `extensions` array in parsed account data.
+ * Three extensions can turn a token into a trap even when mint/freeze
+ * authority are revoked:
+ *   - permanentDelegate: a delegate that can transfer or burn ANY holder's
+ *     tokens, forever. The single most dangerous extension.
+ *   - transferHook: every transfer invokes an issuer-chosen program that
+ *     can reject transfers (honeypot mechanics).
+ *   - transferFeeConfig: a tax on every transfer (basis points + cap).
+ *
+ * Returns null for classic SPL mints (no extensions surface), otherwise:
+ * { isToken2022, extensions: [names], permanentDelegate, transferHook:
+ *   { authority, programId } | null, transferFee: { basisPoints,
+ *   maximumFee, authority } | null, dangerous: [human-readable flags] }
+ */
+export function parseToken2022(info, owner) {
+  const isToken2022 = owner === TOKEN_2022_PROGRAM || Array.isArray(info?.extensions);
+  if (!isToken2022) return null;
+  const extensions = [];
+  let permanentDelegate = null;
+  let transferHook = null;
+  let transferFee = null;
+  for (const ext of info?.extensions ?? []) {
+    const name = ext?.extension;
+    if (!name) continue;
+    extensions.push(name);
+    const state = ext.state ?? {};
+    if (name === "permanentDelegate") {
+      permanentDelegate = state.delegate ?? null;
+    } else if (name === "transferHook") {
+      transferHook = { authority: state.authority ?? null, programId: state.programId ?? null };
+    } else if (name === "transferFeeConfig") {
+      const fee = state.newerTransferFee ?? state.olderTransferFee ?? {};
+      const basisPoints = Number(fee.transferFeeBasisPoints ?? NaN);
+      transferFee = {
+        basisPoints: Number.isFinite(basisPoints) ? basisPoints : null,
+        maximumFee: fee.maximumFee != null ? String(fee.maximumFee) : null,
+        authority: state.transferFeeConfigAuthority ?? null,
+      };
+    }
+  }
+  const dangerous = [];
+  if (permanentDelegate) dangerous.push("permanentDelegate: issuer delegate can transfer or burn any holder's tokens");
+  if (transferHook?.programId) dangerous.push("transferHook: transfers invoke an issuer program that can block selling");
+  if (transferFee && transferFee.basisPoints > 0) dangerous.push(`transferFeeConfig: ${(transferFee.basisPoints / 100).toFixed(2)}% tax on every transfer`);
+  return { isToken2022: true, extensions, permanentDelegate, transferHook, transferFee, dangerous };
+}
+
+/**
  * Verify a mint's authorities on-chain.
- * Returns { mintAuthority, freezeAuthority, supply, decimals, slot } with
- * authorities null when revoked (the safe state).
+ * Returns { mintAuthority, freezeAuthority, supply, decimals, slot,
+ * token2022 } with authorities null when revoked (the safe state).
+ * `token2022` is the parseToken2022 summary (null for classic SPL).
  */
 export async function mintAuthorities(mint) {
   const result = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
@@ -41,6 +92,7 @@ export async function mintAuthorities(mint) {
     supply: info.supply,
     decimals: info.decimals,
     slot: result.context?.slot ?? null,
+    token2022: parseToken2022(info, result?.value?.owner),
   };
 }
 

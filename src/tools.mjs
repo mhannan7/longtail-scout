@@ -35,10 +35,80 @@ function slimToken(t) {
     rpcVerified: !!t.verified, rpcSlot: t.rpcSlot ?? null,
     mintAuthority: t.mintAuthority === undefined ? "unchecked" : t.mintAuthority,
     freezeAuthority: t.freezeAuthority === undefined ? "unchecked" : t.freezeAuthority,
+    token2022: t.token2022 ?? null,
     scoutScore: t.score, decision: t.decision,
     components: t.components,
     reasons: (t.reasons ?? []).map((r) => r.text),
   };
+}
+
+/**
+ * Human-readable on-chain safety checklist for one token, merging the
+ * board row with an optional live RPC re-check. Covers mint/freeze
+ * authority AND the dangerous Token-2022 extensions (permanentDelegate,
+ * transferHook, transferFeeConfig), which survive revoked authorities.
+ * Each line: { check, status: "pass" | "fail" | "warn" | "unknown", detail }.
+ */
+export function safetyChecklist(t, live = null) {
+  const mintAuthority = live ? live.mintAuthority ?? null : t.mintAuthority;
+  const freezeAuthority = live ? live.freezeAuthority ?? null : t.freezeAuthority;
+  const t22 = live?.token2022 ?? t.token2022 ?? null;
+  const lines = [
+    {
+      check: "mintAuthority",
+      status: mintAuthority === undefined ? "unknown" : mintAuthority === null ? "pass" : "fail",
+      detail: mintAuthority === undefined ? "Not checked on Solana RPC yet"
+        : mintAuthority === null ? "Revoked — supply cannot be inflated"
+        : "ACTIVE — issuer can mint new supply",
+    },
+    {
+      check: "freezeAuthority",
+      status: freezeAuthority === undefined ? "unknown" : freezeAuthority === null ? "pass" : "fail",
+      detail: freezeAuthority === undefined ? "Not checked on Solana RPC yet"
+        : freezeAuthority === null ? "Revoked — holdings cannot be frozen"
+        : "ACTIVE — issuer can freeze holdings",
+    },
+    {
+      check: "honeypot",
+      status: t.isHoneypot ? "fail" : "pass",
+      detail: t.isHoneypot ? "Honeypot flag present on token info" : "No honeypot flag",
+    },
+  ];
+  if (!t.verified && !live) {
+    lines.push({ check: "token2022Extensions", status: "unknown", detail: "Token-2022 extensions not checked — mint not RPC-verified yet" });
+  } else if (!t22) {
+    lines.push({ check: "token2022Extensions", status: "pass", detail: "Classic SPL mint — no Token-2022 extensions" });
+  } else {
+    lines.push({
+      check: "permanentDelegate",
+      status: t22.permanentDelegate ? "fail" : "pass",
+      detail: t22.permanentDelegate
+        ? `ACTIVE (${t22.permanentDelegate}) — delegate can transfer or burn any holder's tokens`
+        : "Not set — no delegate can move your tokens",
+    });
+    lines.push({
+      check: "transferHook",
+      status: t22.transferHook?.programId ? "fail" : "pass",
+      detail: t22.transferHook?.programId
+        ? `ACTIVE (program ${t22.transferHook.programId}) — transfers invoke an issuer program that can block selling`
+        : "Not set — transfers cannot be intercepted",
+    });
+    const feeBps = t22.transferFee?.basisPoints;
+    lines.push({
+      check: "transferFeeConfig",
+      status: feeBps > 0 ? (feeBps >= 1000 ? "fail" : "warn") : "pass",
+      detail: feeBps > 0
+        ? `${(feeBps / 100).toFixed(2)}% tax on every transfer`
+        : "No transfer fee",
+    });
+  }
+  if (Number.isFinite(t.devHoldingPct)) {
+    lines.push({ check: "developerHolding", status: t.devHoldingPct > 20 ? "warn" : "pass", detail: `Developer holds ${t.devHoldingPct.toFixed(1)}% of supply` });
+  }
+  if (Number.isFinite(t.holdersTop10Pct)) {
+    lines.push({ check: "holderConcentration", status: t.holdersTop10Pct > 60 ? "warn" : "pass", detail: `Top 10 wallets hold ${t.holdersTop10Pct.toFixed(0)}% of supply` });
+  }
+  return lines;
 }
 
 function findToken(board, query) {
@@ -125,12 +195,12 @@ export function createTools(loaders = defaultLoaders()) {
     },
     {
       name: "token_safety_check",
-      description: "Deep-dive one Solana long-tail token by CoinGecko id, symbol, name, or mint address: Scout Score decomposition, the agent's reasons, pool liquidity, and a LIVE re-verification of mint/freeze authority directly on Solana RPC. Use before recommending or buying any long-tail token.",
+      description: "Deep-dive one Solana long-tail token by CoinGecko id, symbol, name, or mint address: Scout Score decomposition, the agent's reasons, pool liquidity, a full safety checklist, and a LIVE re-verification on Solana RPC of mint/freeze authority AND the dangerous Token-2022 extensions (permanentDelegate, transferHook, transferFeeConfig) that survive revoked authorities. Use before recommending or buying any long-tail token.",
       inputSchema: {
         type: "object",
         properties: {
           token: { type: "string", description: "CoinGecko id (e.g. 'vine'), symbol (e.g. 'VINE'), name, or Solana mint address" },
-          liveVerify: { type: "boolean", default: true, description: "Re-check mint/freeze authority on Solana RPC right now" },
+          liveVerify: { type: "boolean", default: true, description: "Re-check mint/freeze authority and Token-2022 extensions on Solana RPC right now" },
         },
         required: ["token"],
       },
@@ -139,19 +209,33 @@ export function createTools(loaders = defaultLoaders()) {
         const t = findToken(board, args.token);
         if (!t) throw new Error(`Token not found on the Scout board: ${args.token}. Try scout_board to list tracked tokens.`);
         const out = { ...slimToken(t), topPools: t.topPools ?? [], links: t.links ?? null, attribution: ATTRIBUTION };
+        let live = null;
         if (args.liveVerify !== false && t.mint) {
-          const live = await loaders.verifyMint(t.mint).catch((err) => ({ error: err.message }));
-          out.liveRpcCheck = live?.error
-            ? { ok: false, error: live.error }
-            : {
-                ok: true, slot: live?.slot ?? null,
-                mintAuthority: live?.mintAuthority ?? null, freezeAuthority: live?.freezeAuthority ?? null,
-                supply: live?.supply ?? null,
-                verdict: live && live.mintAuthority === null && live.freezeAuthority === null
-                  ? "Both authorities revoked on-chain at this slot."
-                  : "WARNING: an authority is still active on-chain — the issuer can still mint or freeze.",
-              };
+          live = await loaders.verifyMint(t.mint).catch((err) => ({ error: err.message }));
+          if (live?.error) {
+            out.liveRpcCheck = { ok: false, error: live.error };
+            live = null;
+          } else {
+            const t22 = live?.token2022 ?? null;
+            const dangers = [];
+            if (live && (live.mintAuthority !== null || live.freezeAuthority !== null)) dangers.push("an authority is still active on-chain — the issuer can still mint or freeze");
+            if (t22?.permanentDelegate) dangers.push("Token-2022 permanent delegate active — the issuer can transfer or burn holder tokens");
+            if (t22?.transferHook?.programId) dangers.push("Token-2022 transfer hook active — an issuer program can block transfers");
+            if (t22?.transferFee?.basisPoints > 0) dangers.push(`Token-2022 transfer fee of ${(t22.transferFee.basisPoints / 100).toFixed(2)}% on every transfer`);
+            out.liveRpcCheck = {
+              ok: true, slot: live?.slot ?? null,
+              mintAuthority: live?.mintAuthority ?? null, freezeAuthority: live?.freezeAuthority ?? null,
+              supply: live?.supply ?? null,
+              token2022: t22,
+              verdict: dangers.length
+                ? `WARNING: ${dangers.join("; ")}.`
+                : t22
+                  ? "Both authorities revoked on-chain at this slot, and no dangerous Token-2022 extensions (permanent delegate, transfer hook, transfer fee) are set."
+                  : "Both authorities revoked on-chain at this slot (classic SPL mint — no Token-2022 extensions).",
+            };
+          }
         }
+        out.safetyChecklist = safetyChecklist(t, live);
         out.summary = `${t.symbol} scores ${t.score}/100 (${t.decision}). Price ${usd(t.price)}, 24h ${pct(t.change24h)}, liquidity ${usd(t.liquidityUsd)}. ${(t.reasons ?? []).map((r) => r.text).join(" ")}`;
         return out;
       },

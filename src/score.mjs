@@ -18,7 +18,9 @@
 // Hard gates force "Avoid" regardless of score: liquidity under $10k,
 // both mint and freeze authority active on an obscure token (issuer-
 // controlled assets with strong trust signals are penalised in safety
-// instead), a honeypot flag, or a dead market (< $1k daily volume). A token can only be "Scout" with
+// instead), a honeypot flag, a dead market (< $1k daily volume), or a
+// dangerous Token-2022 extension (permanent delegate, transfer hook, or
+// a transfer fee of 10%+). A token can only be "Scout" with
 // on-chain safety verification (Solana RPC mint check + token info);
 // market-only rows are capped below the Scout line and labelled.
 
@@ -61,6 +63,22 @@ function sizeScore(mcap) {
   return clamp(100 * Math.exp(-((log - center) ** 2) / (2 * 0.9 * 0.9)));
 }
 
+/**
+ * Token-2022 danger summary for a token row (from src/solana.mjs
+ * parseToken2022, attached as t.token2022 by the universe builder).
+ * Returns { permanentDelegate, transferHook, feeBps } with falsy/null
+ * when the extension is absent or the mint is classic SPL.
+ */
+export function token2022Danger(t) {
+  const x = t?.token2022;
+  if (!x) return { permanentDelegate: null, transferHook: null, feeBps: null };
+  return {
+    permanentDelegate: x.permanentDelegate ?? null,
+    transferHook: x.transferHook?.programId ? x.transferHook : null,
+    feeBps: Number.isFinite(x.transferFee?.basisPoints) ? x.transferFee.basisPoints : null,
+  };
+}
+
 function safetyScore(t) {
   if (t.isHoneypot) return 0;
   let s = 0;
@@ -75,6 +93,14 @@ function safetyScore(t) {
     if (t.holdersTop10Pct > 80) s -= 20;
     else if (t.holdersTop10Pct > 60) s -= 10;
   }
+  // Token-2022 traps survive revoked authorities, so they are scored here
+  // and gated in scoreUniverse: a permanent delegate can move or burn any
+  // holder's tokens; a transfer hook can block selling; a transfer fee
+  // taxes every trade.
+  const d = token2022Danger(t);
+  if (d.permanentDelegate) s -= 45;
+  if (d.transferHook) s -= 35;
+  if (d.feeBps > 0) s -= Math.min(25, d.feeBps / 40);
   return clamp(s);
 }
 
@@ -116,6 +142,13 @@ function buildReasons(t, c, gates) {
     if (t.mintAuthority) reasons.push({ kind: "con", text: "Mint authority still active — supply can be inflated" });
     if (t.freezeAuthority) reasons.push({ kind: "con", text: "Freeze authority still active — holdings can be frozen" });
   }
+  const t22 = token2022Danger(t);
+  if (t.token2022?.isToken2022 && !t22.permanentDelegate && !t22.transferHook && !(t22.feeBps > 0)) {
+    reasons.push({ kind: "pro", text: "Token-2022 mint with no dangerous extensions (no permanent delegate, transfer hook, or transfer fee)" });
+  }
+  if (t22.permanentDelegate) reasons.push({ kind: "con", text: "Token-2022 permanent delegate active — issuer can transfer or burn your tokens" });
+  if (t22.transferHook) reasons.push({ kind: "con", text: "Token-2022 transfer hook active — an issuer program can block your sells" });
+  if (t22.feeBps > 0) reasons.push({ kind: "con", text: `Token-2022 transfer fee ${(t22.feeBps / 100).toFixed(2)}% on every transfer` });
   if (Number.isFinite(t.gtScore)) reasons.push({ kind: t.gtScore >= 60 ? "pro" : "con", text: `GT Score ${t.gtScore.toFixed(0)}/100` });
   if (Number.isFinite(t.holders)) reasons.push({ kind: t.holders >= 1000 ? "pro" : "con", text: `${t.holders.toLocaleString("en-US")} holders` });
   if (Number.isFinite(t.devHoldingPct) && t.devHoldingPct > 20) reasons.push({ kind: "con", text: `Developer holds ${t.devHoldingPct.toFixed(1)}% of supply` });
@@ -164,6 +197,12 @@ export function scoreUniverse(tokens) {
     }
     if (t.isHoneypot) gates.push("Honeypot flag on token info");
     if ((t.volume24h ?? 0) < 1000) gates.push("Dead market: under $1k daily volume");
+    // Token-2022 hard gates: these extensions let the issuer reach into
+    // holders' wallets or block exits, so no momentum score can offset them.
+    const t22 = token2022Danger(t);
+    if (t22.permanentDelegate) gates.push("Token-2022 permanent delegate — issuer can move or burn holder tokens");
+    if (t22.transferHook) gates.push("Token-2022 transfer hook — issuer program can block transfers");
+    if (t22.feeBps >= 1000) gates.push(`Token-2022 transfer fee ${(t22.feeBps / 100).toFixed(1)}% — exit tax too high`);
 
     const liquidity = t.liquidityUsd == null
       ? 35 // unknown depth: below-neutral, and the row cannot reach Scout
